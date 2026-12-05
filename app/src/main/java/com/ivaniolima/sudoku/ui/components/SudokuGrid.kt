@@ -45,6 +45,8 @@ fun SudokuGrid(
     cells: List<SudokuCell>,
     selectedRow: Int?,
     selectedCol: Int?,
+    highlightedDigit: Int,
+    isFastMode: Boolean,
     conflictingIndices: Set<Int>,
     highlightSameNumbers: Boolean,
     isPaused: Boolean,
@@ -54,25 +56,21 @@ fun SudokuGrid(
     modifier: Modifier = Modifier
 ) {
     val boardColors = LocalSudokuBoardColors.current
-    val selectedValue = if (selectedRow != null && selectedCol != null && cells.size == 81) {
-        cells[SudokuBoard.indexOf(selectedRow, selectedCol)].value
-    } else {
-        0
-    }
+    val effectiveHighlightedDigit = if (highlightSameNumbers || isFastMode) highlightedDigit else 0
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f),
-        shape = RoundedCornerShape(12.dp),
-        tonalElevation = 2.dp,
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(6.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp,
         color = boardColors.boardBackground
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(6.dp))
         ) {
             if (isGenerating || cells.size != 81) {
                 Box(
@@ -101,19 +99,17 @@ fun SudokuGrid(
                             for (col in 0 until 9) {
                                 val index = SudokuBoard.indexOf(row, col)
                                 val cell = cells[index]
-                                val isSelected = row == selectedRow && col == selectedCol
-                                val isRelated = selectedRow != null && selectedCol != null &&
+                                val isSelected = !isFastMode && row == selectedRow && col == selectedCol
+                                val isRelated = !isFastMode && selectedRow != null && selectedCol != null &&
                                     SudokuBoard.isRelated(row, col, selectedRow, selectedCol)
-                                val isSameNumber = highlightSameNumbers &&
-                                    selectedValue != 0 &&
-                                    cell.value == selectedValue &&
-                                    !isSelected
+                                val isSameNumber = effectiveHighlightedDigit != 0 &&
+                                    cell.value == effectiveHighlightedDigit
                                 val isConflicting = index in conflictingIndices || cell.isError
 
                                 val cellBg = when {
-                                    isSelected -> boardColors.cellSelected
                                     isConflicting && cell.isError -> boardColors.cellErrorBackground
                                     isSameNumber -> boardColors.cellSameNumber
+                                    isSelected -> boardColors.cellSelected
                                     isConflicting -> boardColors.cellErrorBackground.copy(alpha = 0.7f)
                                     isRelated -> boardColors.cellRelated
                                     else -> boardColors.cellDefault
@@ -122,7 +118,8 @@ fun SudokuGrid(
                                 SudokuCellItem(
                                     cell = cell,
                                     backgroundColor = cellBg,
-                                    highlightedDigit = if (highlightSameNumbers) selectedValue else 0,
+                                    isHighlightedCell = isSameNumber,
+                                    highlightedDigit = effectiveHighlightedDigit,
                                     hideContent = isPaused,
                                     onClick = { onCellClick(row, col) },
                                     modifier = Modifier
@@ -138,9 +135,9 @@ fun SudokuGrid(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cellWidth = size.width / 9f
                     val cellHeight = size.height / 9f
-                    val thinStroke = 1.dp.toPx()
-                    val thickStroke = 2.4.dp.toPx()
-                    val outerStroke = 3.dp.toPx()
+                    val thinStroke = 0.85.dp.toPx()
+                    val thickStroke = 2.dp.toPx()
+                    val outerStroke = 2.2.dp.toPx()
 
                     for (i in 1..8) {
                         val isThick = i % 3 == 0
@@ -229,6 +226,7 @@ fun SudokuGrid(
 private fun SudokuCellItem(
     cell: SudokuCell,
     backgroundColor: Color,
+    isHighlightedCell: Boolean,
     highlightedDigit: Int,
     hideContent: Boolean,
     onClick: () -> Unit,
@@ -254,12 +252,13 @@ private fun SudokuCellItem(
                 cell.isError -> boardColors.textError
                 cell.isFixed -> boardColors.textFixed
                 cell.isHinted -> boardColors.textHint
+                isHighlightedCell -> boardColors.textFixed
                 else -> boardColors.textUser
             }
             Text(
                 text = cell.value.toString(),
-                fontSize = 21.sp,
-                fontWeight = if (cell.isFixed) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 23.sp,
+                fontWeight = if (cell.isFixed) FontWeight.Medium else FontWeight.SemiBold,
                 color = textColor,
                 textAlign = TextAlign.Center
             )
@@ -284,17 +283,29 @@ private fun SudokuCellItem(
                             val hasNote = digit in cell.notes
                             val isHighlightedNote = hasNote && digit == highlightedDigit
                             Box(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .then(
+                                        if (isHighlightedNote) {
+                                            Modifier
+                                                .padding(0.5.dp)
+                                                .clip(RoundedCornerShape(2.5.dp))
+                                                .background(boardColors.noteHighlightBg)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (hasNote) {
                                     Text(
                                         text = digit.toString(),
-                                        fontSize = 9.sp,
-                                        lineHeight = 9.sp,
-                                        fontWeight = if (isHighlightedNote) FontWeight.ExtraBold else FontWeight.Medium,
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 9.5.sp,
+                                        fontWeight = if (isHighlightedNote) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isHighlightedNote) {
-                                            boardColors.textNoteHighlighted
+                                            boardColors.noteHighlightText
                                         } else {
                                             boardColors.textNote
                                         },
