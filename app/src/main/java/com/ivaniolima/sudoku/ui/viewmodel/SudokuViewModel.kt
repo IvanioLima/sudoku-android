@@ -42,6 +42,9 @@ data class SudokuUiState(
     val selectedRow: Int? = null,
     val selectedCol: Int? = null,
     val isPencilMode: Boolean = false,
+    val isFastMode: Boolean = false,
+    val fastModeDigit: Int? = null,
+    val isFastPencilActive: Boolean = false,
     val elapsedSeconds: Long = 0L,
     val isPaused: Boolean = false,
     val mistakes: Int = 0,
@@ -70,6 +73,15 @@ data class SudokuUiState(
 
     val conflictingIndices: Set<Int>
         get() = if (settings.highlightConflicts) SudokuBoard.conflictingIndices(cells) else emptySet()
+
+    val activeHighlightedDigit: Int
+        get() = when {
+            isFastMode && fastModeDigit != null -> fastModeDigit
+            else -> selectedCell?.value ?: 0
+        }
+
+    val currentStreak: Int
+        get() = stats[difficulty]?.currentStreak ?: 0
 }
 
 class SudokuViewModel(application: Application) : AndroidViewModel(application) {
@@ -182,6 +194,12 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
 
             val firstEmpty = puzzle.cells.firstOrNull { it.isEmpty }
             _uiState.update { state ->
+                val remaining = SudokuBoard.remainingCountByDigit(puzzle.cells, puzzle.solution)
+                val initialFastDigit = if (state.isFastMode) {
+                    (1..9).firstOrNull { (remaining[it] ?: 0) > 0 } ?: 1
+                } else {
+                    null
+                }
                 state.copy(
                     isGenerating = false,
                     difficulty = difficulty,
@@ -190,6 +208,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                     selectedRow = firstEmpty?.row,
                     selectedCol = firstEmpty?.col,
                     isPencilMode = false,
+                    fastModeDigit = initialFastDigit,
+                    isFastPencilActive = false,
                     elapsedSeconds = 0L,
                     isPaused = false,
                     mistakes = 0,
@@ -224,6 +244,12 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         val firstEmpty = recalculated.firstOrNull { it.isEmpty }
 
         _uiState.update { state ->
+            val remaining = SudokuBoard.remainingCountByDigit(recalculated, saved.solution)
+            val initialFastDigit = if (state.isFastMode) {
+                (1..9).firstOrNull { (remaining[it] ?: 0) > 0 } ?: 1
+            } else {
+                null
+            }
             state.copy(
                 currentScreen = AppScreen.GAME,
                 isGenerating = false,
@@ -233,6 +259,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 selectedRow = firstEmpty?.row,
                 selectedCol = firstEmpty?.col,
                 isPencilMode = false,
+                fastModeDigit = initialFastDigit,
+                isFastPencilActive = false,
                 elapsedSeconds = saved.elapsedSeconds,
                 isPaused = false,
                 mistakes = saved.mistakes,
@@ -269,10 +297,18 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         val firstEmpty = resetCells.firstOrNull { it.isEmpty }
 
         _uiState.update {
+            val remaining = SudokuBoard.remainingCountByDigit(resetCells, it.solution)
+            val initialFastDigit = if (it.isFastMode) {
+                (1..9).firstOrNull { d -> (remaining[d] ?: 0) > 0 } ?: 1
+            } else {
+                null
+            }
             it.copy(
                 cells = resetCells,
                 selectedRow = firstEmpty?.row,
                 selectedCol = firstEmpty?.col,
+                fastModeDigit = initialFastDigit,
+                isFastPencilActive = false,
                 elapsedSeconds = 0L,
                 isPaused = false,
                 mistakes = 0,
@@ -309,11 +345,56 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
     fun selectCell(row: Int, col: Int) {
         val state = _uiState.value
         if (state.isPaused || state.isWon || state.isGameOver || state.isGenerating) return
+        val idx = SudokuBoard.indexOf(row, col)
+        val cell = state.cells.getOrNull(idx) ?: return
+
+        if (state.isFastMode) {
+            val activeDigit = state.fastModeDigit
+            // Tapping an empty cell (or an erroneous cell) in Fast Mode immediately fills it with the selected digit
+            if (!cell.isFixed && (cell.value == 0 || (cell.isError && !state.isPencilMode)) && activeDigit != null) {
+                _uiState.update { it.copy(selectedRow = row, selectedCol = col) }
+                applyDigitToCell(row, col, activeDigit)
+                return
+            }
+            // Tapping a filled cell in Fast Mode selects that cell and switches the active fast digit to its value
+            haptics.trigger(HapticPattern.TAP, state.settings.hapticEnabled)
+            val newFastDigit = if (cell.value in 1..9) cell.value else activeDigit
+            _uiState.update {
+                it.copy(
+                    selectedRow = row,
+                    selectedCol = col,
+                    fastModeDigit = newFastDigit
+                )
+            }
+            return
+        }
+
         haptics.trigger(HapticPattern.TAP, state.settings.hapticEnabled)
         _uiState.update {
             it.copy(
                 selectedRow = row,
                 selectedCol = col
+            )
+        }
+    }
+
+    fun toggleFastMode() {
+        val state = _uiState.value
+        if (state.isPaused || state.isWon || state.isGameOver || state.isGenerating) return
+        haptics.trigger(HapticPattern.TAP, state.settings.hapticEnabled)
+        val enabling = !state.isFastMode
+        val chosenDigit = if (enabling) {
+            val remaining = state.remainingByDigit
+            val fromSelected = state.selectedCell?.value?.takeIf { it in 1..9 && (state.isPencilMode || (remaining[it] ?: 0) > 0) }
+            val fromPrevious = state.fastModeDigit?.takeIf { it in 1..9 && (state.isPencilMode || (remaining[it] ?: 0) > 0) }
+            fromSelected ?: fromPrevious ?: (1..9).firstOrNull { (remaining[it] ?: 0) > 0 } ?: 1
+        } else {
+            null
+        }
+        _uiState.update {
+            it.copy(
+                isFastMode = enabling,
+                fastModeDigit = chosenDigit
             )
         }
     }
@@ -329,8 +410,26 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         if (digit !in 1..9) return
         val state = _uiState.value
         if (state.isPaused || state.isWon || state.isGameOver || state.isGenerating) return
+
+        // In Fast Mode, tapping a number on the pad selects/arms that digit for tap-to-fill on empty cells
+        if (state.isFastMode) {
+            haptics.trigger(HapticPattern.TAP, state.settings.hapticEnabled)
+            _uiState.update {
+                it.copy(
+                    fastModeDigit = digit,
+                    hintMessage = null
+                )
+            }
+            return
+        }
+
         val row = state.selectedRow ?: return
         val col = state.selectedCol ?: return
+        applyDigitToCell(row, col, digit)
+    }
+
+    private fun applyDigitToCell(row: Int, col: Int, digit: Int) {
+        val state = _uiState.value
         val idx = SudokuBoard.indexOf(row, col)
         val cell = state.cells.getOrNull(idx) ?: return
         if (cell.isFixed) return
@@ -399,11 +498,24 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        // If in Fast Mode and the current digit is now completed (0 remaining), advance to the next incomplete digit
+        val nextFastDigit = if (state.isFastMode) {
+            val remaining = SudokuBoard.remainingCountByDigit(updatedCells, state.solution)
+            if ((remaining[digit] ?: 0) == 0) {
+                (1..9).firstOrNull { (remaining[it] ?: 0) > 0 } ?: digit
+            } else {
+                digit
+            }
+        } else {
+            state.fastModeDigit
+        }
+
         _uiState.update {
             it.copy(
                 cells = updatedCells,
                 mistakes = newMistakes,
                 isGameOver = newGameOver,
+                fastModeDigit = nextFastDigit,
                 hintMessage = null,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
@@ -435,6 +547,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 cells = recalculated,
+                isFastPencilActive = recalculated.any { c -> c.notes.isNotEmpty() } && it.isFastPencilActive,
                 hintMessage = null,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
@@ -457,6 +570,7 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 cells = recalculated,
+                isFastPencilActive = recalculated.any { c -> c.notes.isNotEmpty() } && it.isFastPencilActive,
                 hintMessage = null,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
@@ -548,21 +662,47 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         persistCurrentGame()
     }
 
-    fun fillAllAutoNotes() {
+    fun toggleFastPencil() {
         val state = _uiState.value
         if (state.isPaused || state.isWon || state.isGameOver || state.isGenerating) return
+
+        val autoFilled = generator.fillAllAutoNotes(state.cells)
+        val alreadyHasAllCandidates = state.cells.indices.all { i ->
+            state.cells[i].value != 0 || state.cells[i].notes == autoFilled[i].notes
+        }
+
         pushUndoSnapshot(state.cells)
-        val updatedCells = generator.fillAllAutoNotes(state.cells)
-        haptics.trigger(HapticPattern.INPUT, state.settings.hapticEnabled)
-        _uiState.update {
-            it.copy(
-                cells = updatedCells,
-                hintMessage = "Notas de candidatos preenchidas automaticamente.",
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = redoStack.isNotEmpty()
-            )
+        if (state.isFastPencilActive && alreadyHasAllCandidates) {
+            val cleared = state.cells.map { cell ->
+                if (cell.value == 0) cell.copy(notes = emptySet()) else cell
+            }
+            haptics.trigger(HapticPattern.TAP, state.settings.hapticEnabled)
+            _uiState.update {
+                it.copy(
+                    cells = cleared,
+                    isFastPencilActive = false,
+                    hintMessage = null,
+                    canUndo = undoStack.isNotEmpty(),
+                    canRedo = redoStack.isNotEmpty()
+                )
+            }
+        } else {
+            haptics.trigger(HapticPattern.INPUT, state.settings.hapticEnabled)
+            _uiState.update {
+                it.copy(
+                    cells = autoFilled,
+                    isFastPencilActive = true,
+                    hintMessage = null,
+                    canUndo = undoStack.isNotEmpty(),
+                    canRedo = redoStack.isNotEmpty()
+                )
+            }
         }
         persistCurrentGame()
+    }
+
+    fun fillAllAutoNotes() {
+        toggleFastPencil()
     }
 
     fun dismissHintMessage() {

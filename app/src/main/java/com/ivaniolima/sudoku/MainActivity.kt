@@ -73,17 +73,19 @@ fun SudokuApp(viewModel: SudokuViewModel) {
                 onBack = { viewModel.navigateBack() },
                 onCellClick = { r, c -> viewModel.selectCell(r, c) },
                 onNumberInput = { digit -> viewModel.inputNumber(digit) },
+                onToggleFastMode = { viewModel.toggleFastMode() },
+                onToggleFastPencil = { viewModel.toggleFastPencil() },
                 onTogglePencil = { viewModel.togglePencilMode() },
                 onErase = { viewModel.eraseSelectedCell() },
                 onUndo = { viewModel.undo() },
                 onRedo = { viewModel.redo() },
                 onHint = { viewModel.useHint() },
-                onAutoNotes = { viewModel.fillAllAutoNotes() },
                 onDismissHint = { viewModel.dismissHintMessage() },
                 onTogglePause = { viewModel.togglePause() },
                 onRestartPuzzle = { viewModel.restartCurrentPuzzle() },
                 onNewGame = { viewModel.startNewGame(it) },
                 onContinueAfterGameOver = { viewModel.continueAfterMistakeLimit() },
+                onCycleTheme = { viewModel.cycleThemeQuickly() },
                 onOpenSettings = { viewModel.navigateTo(AppScreen.SETTINGS) }
             )
 
