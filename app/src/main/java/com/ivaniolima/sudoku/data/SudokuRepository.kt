@@ -138,10 +138,16 @@ class SudokuRepository(context: Context) {
     private fun loadStatsFor(difficulty: Difficulty): DifficultyStats {
         val prefix = "stats_${difficulty.name}_"
         val bestRaw = prefs.getLong("${prefix}bestTime", -1L)
+        val weeklyBestRaw = prefs.getLong("${prefix}weeklyBestTime", -1L)
+        val monthlyBestRaw = prefs.getLong("${prefix}monthlyBestTime", -1L)
         return DifficultyStats(
             gamesStarted = prefs.getInt("${prefix}started", 0),
             gamesWon = prefs.getInt("${prefix}won", 0),
             bestTimeSeconds = if (bestRaw >= 0L) bestRaw else null,
+            weeklyBestTimeSeconds = if (weeklyBestRaw >= 0L) weeklyBestRaw else null,
+            weeklyPeriodKey = prefs.getString("${prefix}weeklyPeriodKey", null),
+            monthlyBestTimeSeconds = if (monthlyBestRaw >= 0L) monthlyBestRaw else null,
+            monthlyPeriodKey = prefs.getString("${prefix}monthlyPeriodKey", null),
             totalTimeSeconds = prefs.getLong("${prefix}totalTime", 0L),
             currentStreak = prefs.getInt("${prefix}currentStreak", 0),
             bestStreak = prefs.getInt("${prefix}bestStreak", 0)
@@ -154,6 +160,10 @@ class SudokuRepository(context: Context) {
             .putInt("${prefix}started", stats.gamesStarted)
             .putInt("${prefix}won", stats.gamesWon)
             .putLong("${prefix}bestTime", stats.bestTimeSeconds ?: -1L)
+            .putLong("${prefix}weeklyBestTime", stats.weeklyBestTimeSeconds ?: -1L)
+            .putString("${prefix}weeklyPeriodKey", stats.weeklyPeriodKey)
+            .putLong("${prefix}monthlyBestTime", stats.monthlyBestTimeSeconds ?: -1L)
+            .putString("${prefix}monthlyPeriodKey", stats.monthlyPeriodKey)
             .putLong("${prefix}totalTime", stats.totalTimeSeconds)
             .putInt("${prefix}currentStreak", stats.currentStreak)
             .putInt("${prefix}bestStreak", stats.bestStreak)
@@ -167,6 +177,10 @@ class SudokuRepository(context: Context) {
             editor.remove("${prefix}started")
             editor.remove("${prefix}won")
             editor.remove("${prefix}bestTime")
+            editor.remove("${prefix}weeklyBestTime")
+            editor.remove("${prefix}weeklyPeriodKey")
+            editor.remove("${prefix}monthlyBestTime")
+            editor.remove("${prefix}monthlyPeriodKey")
             editor.remove("${prefix}totalTime")
             editor.remove("${prefix}currentStreak")
             editor.remove("${prefix}bestStreak")

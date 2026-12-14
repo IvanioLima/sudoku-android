@@ -53,4 +53,27 @@ class SudokuBoardTest {
         assertEquals("03:45", SudokuBoard.formatElapsedTime(225))
         assertEquals("1:02:05", SudokuBoard.formatElapsedTime(3725))
     }
+
+    @Test
+    fun advancesToNextIncompleteDigitAndWrapsFromNineToOne() {
+        // Completing 5 should move to 6 (not back to 1)
+        val afterFive = mapOf(1 to 2, 2 to 1, 3 to 4, 4 to 1, 5 to 0, 6 to 3, 7 to 2, 8 to 1, 9 to 1)
+        assertEquals(6, SudokuBoard.nextIncompleteDigit(5, afterFive))
+
+        // Completing 5 when 6 is already complete should skip to 7
+        val skipSix = mapOf(1 to 2, 2 to 1, 3 to 4, 4 to 1, 5 to 0, 6 to 0, 7 to 2, 8 to 1, 9 to 1)
+        assertEquals(7, SudokuBoard.nextIncompleteDigit(5, skipSix))
+
+        // Completing 9 should wrap around to 1 (or first incomplete after 9)
+        val afterNine = mapOf(1 to 3, 2 to 2, 3 to 1, 4 to 0, 5 to 0, 6 to 0, 7 to 0, 8 to 0, 9 to 0)
+        assertEquals(1, SudokuBoard.nextIncompleteDigit(9, afterNine))
+
+        // Completing 8 when 9 is already complete should wrap around to 2 if 1 is also complete
+        val wrapSkipOne = mapOf(1 to 0, 2 to 2, 3 to 1, 4 to 0, 5 to 0, 6 to 0, 7 to 0, 8 to 0, 9 to 0)
+        assertEquals(2, SudokuBoard.nextIncompleteDigit(8, wrapSkipOne))
+
+        // Still incomplete current digit stays selected
+        val stillOpen = mapOf(1 to 2, 2 to 1, 3 to 4, 4 to 1, 5 to 1, 6 to 3, 7 to 2, 8 to 1, 9 to 1)
+        assertEquals(5, SudokuBoard.nextIncompleteDigit(5, stillOpen))
+    }
 }

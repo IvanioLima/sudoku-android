@@ -82,6 +82,22 @@ object SudokuBoard {
         return (1..9).associateWith { digit -> (9 - counts[digit]).coerceAtLeast(0) }
     }
 
+    /**
+     * Returns [currentDigit] if it still has remaining placements; otherwise advances to the
+     * immediately following incomplete digit in cyclic order (e.g. 5 -> 6, ..., 9 -> 1).
+     */
+    fun nextIncompleteDigit(currentDigit: Int, remainingByDigit: Map<Int, Int>): Int {
+        if (currentDigit !in 1..9) {
+            return (1..9).firstOrNull { (remainingByDigit[it] ?: 0) > 0 } ?: 1
+        }
+        if ((remainingByDigit[currentDigit] ?: 0) > 0) return currentDigit
+        for (offset in 1..8) {
+            val candidate = ((currentDigit - 1 + offset) % 9) + 1
+            if ((remainingByDigit[candidate] ?: 0) > 0) return candidate
+        }
+        return currentDigit
+    }
+
     fun isSolved(cells: List<SudokuCell>, solution: List<Int>): Boolean {
         if (cells.size != CELL_COUNT || solution.size != CELL_COUNT) return false
         return cells.indices.all { idx -> cells[idx].value == solution[idx] }
