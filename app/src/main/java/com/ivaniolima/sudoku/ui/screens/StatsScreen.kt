@@ -149,6 +149,41 @@ fun StatsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Best time records across 3 periods: Geral, Semanal, Mensal
+            Text(
+                text = "Recordes (Melhor Tempo) — ${selectedDifficulty.displayName}",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RecordCard(
+                    title = "Geral",
+                    subtitle = "Todos os tempos",
+                    value = currentStats.bestTimeSeconds?.let { SudokuBoard.formatElapsedTime(it) } ?: "--:--",
+                    modifier = Modifier.weight(1f)
+                )
+                RecordCard(
+                    title = "Semanal",
+                    subtitle = "Até sábado",
+                    value = currentStats.activeWeeklyBest()?.let { SudokuBoard.formatElapsedTime(it) } ?: "--:--",
+                    modifier = Modifier.weight(1f)
+                )
+                RecordCard(
+                    title = "Mensal",
+                    subtitle = "Fim do mês",
+                    value = currentStats.activeMonthlyBest()?.let { SudokuBoard.formatElapsedTime(it) } ?: "--:--",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
             // Detailed cards for selected difficulty
             Text(
                 text = "Desempenho — ${selectedDifficulty.displayName}",
@@ -186,29 +221,19 @@ fun StatsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
-                    title = "Melhor tempo",
-                    value = currentStats.bestTimeSeconds?.let { SudokuBoard.formatElapsedTime(it) } ?: "--:--",
+                    title = "Tempo médio",
+                    value = currentStats.averageTimeSeconds?.let { SudokuBoard.formatElapsedTime(it) } ?: "--:--",
                     modifier = Modifier.weight(1f)
                 )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StatCard(
-                    title = "Tempo médio",
-                    value = currentStats.averageTimeSeconds?.let { SudokuBoard.formatElapsedTime(it) } ?: "--:--",
-                    modifier = Modifier.weight(1f)
-                )
-                StatCard(
-                    title = "Melhor sequência",
-                    value = "${currentStats.bestStreak} (atual: ${currentStats.currentStreak})",
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            StatCard(
+                title = "Melhor sequência",
+                value = "${currentStats.bestStreak} (atual: ${currentStats.currentStreak})",
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -286,6 +311,50 @@ private fun StatCard(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecordCard(
+    title: String,
+    subtitle: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
         }
     }

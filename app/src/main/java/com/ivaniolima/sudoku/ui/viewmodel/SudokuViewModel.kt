@@ -52,6 +52,8 @@ data class SudokuUiState(
     val hintsUsed: Int = 0,
     val isWon: Boolean = false,
     val isNewRecord: Boolean = false,
+    val isNewWeeklyRecord: Boolean = false,
+    val isNewMonthlyRecord: Boolean = false,
     val isGameOver: Boolean = false,
     val hintMessage: String? = null,
     val canUndo: Boolean = false,
@@ -181,6 +183,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 isPaused = false,
                 isWon = false,
                 isNewRecord = false,
+                isNewWeeklyRecord = false,
+                isNewMonthlyRecord = false,
                 isGameOver = false
             )
         }
@@ -217,6 +221,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                     hintsUsed = 0,
                     isWon = false,
                     isNewRecord = false,
+                isNewWeeklyRecord = false,
+                isNewMonthlyRecord = false,
                     isGameOver = false,
                     hintMessage = null,
                     canUndo = false,
@@ -268,6 +274,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 hintsUsed = saved.hintsUsed,
                 isWon = false,
                 isNewRecord = false,
+                isNewWeeklyRecord = false,
+                isNewMonthlyRecord = false,
                 isGameOver = settings.mistakeLimitEnabled && saved.mistakes >= saved.maxMistakes,
                 hintMessage = null,
                 canUndo = false,
@@ -316,6 +324,8 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
                 hintsUsed = 0,
                 isWon = false,
                 isNewRecord = false,
+                isNewWeeklyRecord = false,
+                isNewMonthlyRecord = false,
                 isGameOver = false,
                 hintMessage = null,
                 canUndo = false,
@@ -498,14 +508,10 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        // If in Fast Mode and the current digit is now completed (0 remaining), advance to the next incomplete digit
+        // If in Fast Mode and the current digit is now completed (0 remaining), advance to the next incomplete digit (wrapping 9 -> 1)
         val nextFastDigit = if (state.isFastMode) {
             val remaining = SudokuBoard.remainingCountByDigit(updatedCells, state.solution)
-            if ((remaining[digit] ?: 0) == 0) {
-                (1..9).firstOrNull { (remaining[it] ?: 0) > 0 } ?: digit
-            } else {
-                digit
-            }
+            SudokuBoard.nextIncompleteDigit(digit, remaining)
         } else {
             state.fastModeDigit
         }
@@ -797,24 +803,18 @@ class SudokuViewModel(application: Application) : AndroidViewModel(application) 
         val difficulty = state.difficulty
         val currentStats = state.stats[difficulty] ?: DifficultyStats()
         val elapsed = state.elapsedSeconds
-        val isNewRecord = currentStats.bestTimeSeconds == null || elapsed < currentStats.bestTimeSeconds
-        val newStreak = currentStats.currentStreak + 1
-        val updatedDifficultyStats = currentStats.copy(
-            gamesWon = currentStats.gamesWon + 1,
-            bestTimeSeconds = if (isNewRecord) elapsed else currentStats.bestTimeSeconds,
-            totalTimeSeconds = currentStats.totalTimeSeconds + elapsed,
-            currentStreak = newStreak,
-            bestStreak = maxOf(currentStats.bestStreak, newStreak)
-        )
-        repository.saveStatsFor(difficulty, updatedDifficultyStats)
-        val allStats = state.stats.toMutableMap().apply { put(difficulty, updatedDifficultyStats) }
+        val winResult = currentStats.recordWin(elapsed)
+        repository.saveStatsFor(difficulty, winResult.stats)
+        val allStats = state.stats.toMutableMap().apply { put(difficulty, winResult.stats) }
 
         _uiState.update {
             it.copy(
                 cells = solvedCells,
                 mistakes = mistakesCount,
                 isWon = true,
-                isNewRecord = isNewRecord,
+                isNewRecord = winResult.isNewOverallRecord,
+                isNewWeeklyRecord = winResult.isNewWeeklyRecord,
+                isNewMonthlyRecord = winResult.isNewMonthlyRecord,
                 isPaused = false,
                 isGameOver = false,
                 hintMessage = null,

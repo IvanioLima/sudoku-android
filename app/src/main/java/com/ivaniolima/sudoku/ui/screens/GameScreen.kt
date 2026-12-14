@@ -501,6 +501,11 @@ fun GameScreen(
     // ---- Dialogs ----
 
     if (state.isWon) {
+        val beatenRecords = buildList {
+            if (state.isNewRecord) add("Geral")
+            if (state.isNewWeeklyRecord) add("Semanal")
+            if (state.isNewMonthlyRecord) add("Mensal")
+        }
         AlertDialog(
             onDismissRequest = {},
             icon = {
@@ -513,7 +518,7 @@ fun GameScreen(
             },
             title = {
                 Text(
-                    text = if (state.isNewRecord) "Novo Recorde!" else "Parabéns!",
+                    text = if (beatenRecords.isNotEmpty()) "Novo Recorde!" else "Parabéns!",
                     textAlign = TextAlign.Center
                 )
             },
@@ -534,6 +539,14 @@ fun GameScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    if (beatenRecords.isNotEmpty()) {
+                        Text(
+                            text = "Recorde: ${beatenRecords.joinToString(" • ")}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = boardColors.accentGold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Text(
                         text = "Erros: ${state.mistakes} • Dicas usadas: ${state.hintsUsed}",
                         style = MaterialTheme.typography.bodyMedium,
